@@ -23,8 +23,15 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.6'
+
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-34 build-tools;34.0.0 cmake;3.22.1 ndk;26.3.11579264'
 
       - name: Extract experimental project
         run: |
@@ -35,23 +42,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          WRAPPER="$(find source -type f -name gradlew -print -quit)"
-          if [ -z "$WRAPPER" ]; then
-            echo "Could not find Gradle wrapper (gradlew) in the extracted ZIP."
-            find source -maxdepth 4 -type f | head -100
+          PROJECT_DIR="$(find source -type f -path '*/android/app/build.gradle' -print -quit | xargs -r dirname | xargs -r dirname)"
+          if [ -z "$PROJECT_DIR" ] || [ ! -f "$PROJECT_DIR/settings.gradle" ]; then
+            echo "Android Gradle project not found in ZIP."
+            find source -maxdepth 5 -type f | head -100
             exit 1
           fi
-          PROJECT_DIR="$(dirname "$WRAPPER")"
           cd "$PROJECT_DIR"
-          chmod +x ./gradlew
-          ./gradlew assembleDebug
+          gradle assembleDebug --stacktrace
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Vlither-Android-debug-APK
-          path: source/**/build/outputs/apk/debug/*.apk
+          path: source/**/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
-
-# Trigger build workflow after setup.
